@@ -1084,6 +1084,7 @@ button:focus-visible{outline-color:var(--ms-fg,#fff)}
 .rate{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:16px}
 .rb{height:48px;border-radius:14px;border:1px solid var(--ms-line,var(--line2));background:transparent;color:var(--ms-fg,#fff);font-size:17px;font-weight:700;cursor:pointer;transition:transform .12s ease,background .2s ease,border-color .2s ease}
 .rb:hover,.rb:focus-visible{background:rgba(var(--rgb),.14);border-color:rgba(var(--rgb),.5)}
+.rb.on{background:rgba(var(--rgb),.18);border-color:rgba(var(--rgb),.6)}
 .rb:active{transform:scale(.95)}
 .rl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:8px}
 .l-tight .rb{height:40px;font-size:15px}
@@ -1156,13 +1157,14 @@ button:focus-visible{outline-color:var(--ms-fg,#fff)}
 
     /* ---------- settings ---------- */
     var BED, WIND, GOAL, STUDY_END, STUDY_START, DIP, FOC, SLEEP, FX, focKeys, bestF, FOCH, BESTH, SLP, STK;
+    var LASTMOOD = null;
     function applyCtx(o) {
       BED = toMin(o.bedtime, 1410); WIND = BED - (o.windDownMinutes == null ? 60 : o.windDownMinutes);
       GOAL = o.studyGoalMinutes == null ? 480 : o.studyGoalMinutes;
       STUDY_END = toMin(o.studyEnds, 1290); STUDY_START = toMin(o.studyBlockStart, 1080); DIP = toMin(o.energyDipStart, 900);
       FOC = o.focusBySubject || {}; SLEEP = o.sleep || null; FX = o.moodEffects || {};
       focKeys = Object.keys(FOC); bestF = focKeys.length ? Math.max.apply(null, focKeys.map(function (k) { return FOC[k]; })) : null;
-      FOCH = o.focusByHour || {}; BESTH = o.bestStudyHours || []; SLP = o.sleepState || null; STK = o.streak || null;
+      LASTMOOD = o.lastMood == null ? null : o.lastMood; FOCH = o.focusByHour || {}; BESTH = o.bestStudyHours || []; SLP = o.sleepState || null; STK = o.streak || null;
       if (SLP && (SLP.short || SLP.poor)) WIND = Math.max(BED - 120, WIND - 30);
     }
     applyCtx(opts);
@@ -1327,8 +1329,8 @@ button:focus-visible{outline-color:var(--ms-fg,#fff)}
         for (var i = 0; i < 12; i++) { var ang = i * 30 * Math.PI / 180, dist = 74 + (i % 3) * 16; pts += '<i style="--c:' + cols[i % 3] + ';--dx:' + Math.round(Math.cos(ang) * dist) + 'px;--dy:' + Math.round(Math.sin(ang) * dist) + 'px"></i>'; }
         h = '<div class="okw"><svg class="okc" viewBox="0 0 104 104" aria-hidden="true"><circle class="bg" cx="52" cy="52" r="46"/><circle class="rg" cx="52" cy="52" r="48" transform="rotate(-90 52 52)"/><path class="pt" d="M33 54l14 14 25-29"/></svg><div class="parts" aria-hidden="true">' + pts + '</div><h2 class="ttl">Done</h2><p class="sub">Finding your next step</p></div>';
       } else if (rate) {
-        var bs = ''; for (var m = 1; m <= 10; m++) bs += '<button class="rb" data-v="' + m + '" aria-label="Mood ' + m + ' of 10">' + m + '</button>';
-        h = '<h2 class="ttl">How is your mood?</h2><div class="rate" role="group" aria-label="Mood from 1 to 10">' + bs + '</div><div class="rl"><span>1 Low</span><span>10 Great</span></div><div class="row"><button class="skipS" id="brcancel">Cancel</button></div>';
+        var bs = ''; for (var m = 1; m <= 10; m++) bs += '<button class="rb' + (m === LASTMOOD ? ' on' : '') + '" data-v="' + m + '" aria-label="Mood ' + m + ' of 10">' + m + '</button>';
+        h = '<h2 class="ttl">How is your mood?</h2>' + (LASTMOOD != null ? '<p class="sub">Your last reading was ' + LASTMOOD + '. Tap a number to log a new one.</p>' : '') + '<div class="rate" role="group" aria-label="Mood from 1 to 10">' + bs + '</div><div class="rl"><span>1 Low</span><span>10 Great</span></div><div class="row"><button class="skipS" id="brcancel">Cancel</button></div>';
       } else if (S.run) {
         var tot = S.run.a.min * 60, left = Math.max(0, Math.ceil((S.run.end - S.now) * 60));
         h = note + '<div class="ringbox"><svg class="r" width="184" height="184" viewBox="0 0 184 184" aria-hidden="true"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--acc2)"/><stop offset="1" style="stop-color:var(--acc3)"/></linearGradient></defs><circle class="tr" cx="92" cy="92" r="84" fill="none" stroke-width="8"/><circle class="pg" id="ring" cx="92" cy="92" r="84" fill="none" stroke="url(#rg)" stroke-width="8" stroke-linecap="round" style="stroke-dasharray:' + (CIRC * left / tot).toFixed(1) + ' ' + CIRC.toFixed(1) + '"/></svg><div class="ringin"><span class="ri">' + svg(iconFor(S.run.a), 24) + '</span><div class="timer" id="tmr">' + clk(left) + '</div><small>of ' + S.run.a.min + ' min</small></div></div>' +
@@ -1966,8 +1968,10 @@ function suggest(){const k=Date.now();const e=entriesOn(dk(k)).find(x=>x.start<=
 PAGES.checkin=()=>{const sg=suggest(),now=Date.now();
  const VBI={mood:'<circle cx="12" cy="12" r="9.3" fill="currentColor" fill-opacity=".2"/><path d="M8.2 14.2c.9 1.5 2.1 2.2 3.8 2.2s2.9-.7 3.8-2.2"/><circle cx="9" cy="9.8" r="1.15" fill="currentColor" stroke="none"/><circle cx="15" cy="9.8" r="1.15" fill="currentColor" stroke="none"/>',energy:'<path d="M13.2 2.6 5 13.4h6l-1 8 8.2-11h-6z" fill="currentColor" fill-opacity=".25"/>',focus:'<circle cx="12" cy="12" r="8.2" fill="currentColor" fill-opacity=".14"/><circle cx="12" cy="12" r="4.6"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3"/>',mot:'<path d="M12.6 2.4c.5 3.3-1.7 4.8-3.3 7-1.2 1.7-1.8 3.2-1.8 5a4.6 4.6 0 0 0 9.2 0c0-1.9-.8-3.2-1.8-4.4-.3 1.2-.9 1.8-1.7 2.1.5-3.6-.1-6.8-.6-9.7z" fill="currentColor" fill-opacity=".25"/><path d="M12 21.4c-1.4 0-2.4-1-2.4-2.4 0-1.2.9-1.9 1.6-2.7.3.7.8 1.1 1.4 1.3.6-.5 1-1.1 1.1-1.9.8.7 1.3 1.6 1.3 2.6 0 1.6-1.2 3.1-3 3.1z" fill="currentColor" stroke="none"/>'};
  const VBC={mood:'#FFB629',energy:'#2FD27E',focus:'#A66BFF',mot:'#FF8A2B'};
- const vlay=(m,c)=>`<div class="vt ${c}"><b class="vn">–</b><span class="vw">Not set</span><svg class="vi" viewBox="0 0 24 24" aria-hidden="true">${VBI[m.k]}</svg></div>`;
- const vbars=()=>`<div class="card vbs"><div class="vhead"><div class="orb" id="ci-orb" style="--oc:var(--dim);--glow:.4;--dur:4.6s" role="img" aria-label="Companion orb"></div><div class="vtx"><b id="ci-ttl">How are you?</b><span id="ci-sub" class="muted small">Drag each bar to set it</span></div></div><div class="vrow">${MET.map((m,i)=>`<div class="vcol" style="--ix:${i}"><div class="vb zero" id="ci-${m.k}" data-k="${m.k}" data-val="" style="--c:${VBC[m.k]};--pf:0" role="slider" tabindex="0" aria-label="${m.n}" aria-valuemin="0" aria-valuemax="10" aria-valuetext="not set"><div class="vliq"><i class="vwv"></i></div>${vlay(m,'vt1')}${vlay(m,'vt2')}<i class="vsh"></i></div><span class="vl">${m.n}</span></div>`).join('')}</div><p class="muted small center vh">Drag up or down. Double-tap a bar to clear it.</p></div>`;
+ const lastV=k=>{const a=S.checkins.filter(c=>c[k]!=null).sort((x,y)=>x.ts-y.ts);return a.length?a[a.length-1][k]:null};
+ const vlay=(m,c,v)=>`<div class="vt ${c}"><b class="vn">${v==null?'–':v}</b><span class="vw">${v==null?'Not set':m.lab[lvl(v)]}</span><svg class="vi" viewBox="0 0 24 24" aria-hidden="true">${VBI[m.k]}</svg></div>`;
+ const vbars=()=>`<div class="card vbs"><div class="vhead"><div class="orb" id="ci-orb" style="--oc:var(--dim);--glow:.4;--dur:4.6s" role="img" aria-label="Companion orb"></div><div class="vtx"><b id="ci-ttl">How are you?</b><span id="ci-sub" class="muted small">Drag each bar to set it</span></div></div><div class="vrow">${MET.map((m,i)=>{const v=lastV(m.k);return `<div class="vcol" style="--ix:${i}"><div class="vb${v==null?' zero':''}" id="ci-${m.k}" data-k="${m.k}" data-val="${v==null?'':v}" style="--c:${VBC[m.k]};--pf:${v==null?0:v*10}" role="slider" tabindex="0" aria-label="${m.n}" aria-valuemin="0" aria-valuemax="10" aria-valuenow="${v==null?'':v}" aria-valuetext="${v==null?'not set':m.lab[lvl(v)]+', '+v+' of 10'}"><div class="vliq"><i class="vwv"></i></div>${vlay(m,'vt1',v)}${vlay(m,'vt2',v)}<i class="vsh"></i></div><span class="vl">${m.n}</span></div>`}).join('')}</div><p class="muted small center vh">Starts on your last readings. Drag up or down to change. Double-tap a bar to clear it.</p></div>`;
+ setTimeout(ciOrb,0);
  return pageHdr('Check in',`<button class="btn sm ci-save" data-a="ciSave">Save</button>`)+`<p class="muted small" style="margin:-4px 2px 12px">About 20 seconds. Skip anything you like.</p>
  <div class="card"><div class="row"><div><div class="eyebrow">Happened</div><b id="ci-wl" style="font-size:17px">Now · ${fmtT(now)}</b></div><button class="chip sm" data-a="ciEarlier">It was earlier</button></div>
  <div id="ci-et" hidden class="gap2"><div class="chips-w" data-pick data-val="" data-cb="ciQuick">${[['30 min ago',30],['1 hour ago',60],['This morning','m'],['Last night','n']].map(([n,v])=>`<button class="chip sm" data-a="pick" data-v="${v}">${n}</button>`).join('')}</div><div class="two gap"><div><label class="lbl" for="ci-d">Date</label><input class="inp" type="date" id="ci-d" value="${dk(now)}" max="${dk(now)}"></div><div><label class="lbl" for="ci-t">Time</label><input class="inp" type="time" id="ci-t" value="${hhmm(now)}"></div></div><p class="muted small gap">The time it happened links activities. The recording time is kept too.</p></div></div>
@@ -1984,7 +1988,7 @@ function vbLoop(ts){const dt=Math.min(.05,(ts-(_vlast||ts))/1000);_vlast=ts;
  VBACT.forEach(b=>{const st=b._s,d=st.tgt-st.cur;if(Math.abs(d)>.04)st.cur+=d*(1-Math.exp(-dt*(b.classList.contains('drag')?24:10)));else{st.cur=st.tgt;if(!b.classList.contains('drag'))VBACT.delete(b)}
   b.style.setProperty('--pf',st.cur.toFixed(2));b.classList.toggle('zero',st.cur<1.5)});
  if(VBACT.size)_vraf=requestAnimationFrame(vbLoop);else{_vraf=0;_vlast=0}}
-function vbTo(b,pf){if(!b._s)b._s={tgt:0,cur:0};b._s.tgt=pf;VBACT.add(b);if(!_vraf)_vraf=requestAnimationFrame(vbLoop)}
+function vbTo(b,pf){if(!b._s)b._s={tgt:0,cur:parseFloat(b.style.getPropertyValue('--pf'))||0};b._s.tgt=pf;VBACT.add(b);if(!_vraf)_vraf=requestAnimationFrame(vbLoop)}
 function vbVal(b,v){const k=b.dataset.k,m=MET.find(x=>x.k===k),nv=v==null?'':String(v);if(nv===b.dataset.val)return;
  b.dataset.val=nv;const txt=v==null?'–':v,w=v==null?'Not set':m.lab[lvl(v)];
  b.querySelectorAll('.vn').forEach(e=>e.textContent=txt);b.querySelectorAll('.vw').forEach(e=>e.textContent=w);
@@ -2430,7 +2434,7 @@ function nbsEvents(){const k=dk(Date.now()),ev=[];
  nbsEvStore().filter(e=>dk(e.ts)===k).forEach(e=>ev.push(e.type==='wasted'?{type:'wasted',at:nbsMin(e.ts),minutes:e.minutes}:{type:e.type,at:nbsMin(e.ts),tone:e.tone}));
  return ev}
 function nbsCtx(){const L=nbsLearn(),k=dk(Date.now());
- return{events:nbsEvents(),bedtime:L.bedtime,studyGoalMinutes:S.studyTarget||480,energyDipStart:L.energyDipStart,focusBySubject:L.focusBySubject,focusByHour:L.focusByHour,bestStudyHours:L.bestStudyHours,sleep:L.sleep,sleepState:L.sleepState,moodEffects:L.moodEffects||{},streak:L.streak,skipCounts:(S.nbsSkip&&S.nbsSkip.d===k)?S.nbsSkip.c:{}}}
+ return{events:nbsEvents(),bedtime:L.bedtime,studyGoalMinutes:S.studyTarget||480,energyDipStart:L.energyDipStart,focusBySubject:L.focusBySubject,focusByHour:L.focusByHour,bestStudyHours:L.bestStudyHours,sleep:L.sleep,sleepState:L.sleepState,moodEffects:L.moodEffects||{},streak:L.streak,skipCounts:(S.nbsSkip&&S.nbsSkip.d===k)?S.nbsSkip.c:{},lastMood:(S.checkins.filter(c=>c.mood!=null).sort((a,b)=>a.ts-b.ts).pop()||{}).mood}}
 function nbsWrite(e){
  const now=Date.now(),mk=m=>{const d=new Date();d.setHours(0,0,0,0);return Math.round((d.getTime()+m*6e4)/3e5)*3e5};
  if(e.type==='study'){const nm=(e.subject||'').toLowerCase(),sc=studyCats(),ct=sc.find(c=>c.name.toLowerCase()===nm)||sc[0];if(!ct)return;
